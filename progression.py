@@ -7,28 +7,52 @@ from themes import THEMES
 PROFILE_PATH = Path.home() / ".2048" / "profile.sqlite3"
 TILE_REWARDS = {128: 5, 256: 10, 512: 20, 1024: 40, 2048: 80}
 CONTRACTS = {
+    "warmup": {
+        "title": "Разминка", "reward": 10, "target": 128,
+        "difficulty": "Лёгкий", "requirement": "Можно выполнить с начала партии.",
+        "description": "Собери плитку 128 любым способом.",
+    },
+    "rhythm": {
+        "title": "В ритме", "reward": 25, "target": 4,
+        "difficulty": "Средний", "requirement": "Учитываются только успешные ходы.",
+        "description": "Сделай четыре обычных хода со слияниями подряд.",
+    },
     "clean": {
+        "target": 256, "difficulty": "Лёгкий",
+        "requirement": "Любая применённая стихия отменит цель.",
         "title": "Чистая игра", "reward": 20,
         "description": "Собери 256 без применения стихий.",
     },
     "triple": {
+        "target": 3, "difficulty": "Лёгкий",
+        "requirement": "Можно выполнить с начала партии.",
         "title": "Тройное слияние", "reward": 15,
         "description": "Сделай хотя бы три слияния одним ходом.",
     },
     "fire": {
+        "target": 4, "difficulty": "Средний",
+        "requirement": "Огонь открывается при сборке 256.",
         "title": "Сила огня", "reward": 25,
         "description": "Уничтожь четыре плитки одной вспышкой.",
     },
     "ice": {
+        "target": 128, "difficulty": "Сложный",
+        "requirement": "Лёд открывается при сборке 512.",
         "title": "Хладнокровие", "reward": 30,
         "description": "Заработай 128 очков за четыре хода одного льда.",
     },
     "arsenal": {
+        "target": 3, "difficulty": "Сложный",
+        "requirement": "Потребуется собрать как минимум 512.",
         "title": "Полный арсенал", "reward": 40,
         "description": "Примени все три стихии за одну партию.",
     },
 }
 COMBINATIONS = {
+    "geyser": {
+        "title": "Гейзер",
+        "description": "Слей две одинаковые плитки с чарами огня и льда.",
+    },
     "thermal": {
         "title": "Термошок",
         "description": "Примени огонь, пока действует лёд.",
@@ -79,6 +103,9 @@ class Profile:
                     amount INTEGER NOT NULL CHECK (amount >= 0)
                 );
                 CREATE TABLE IF NOT EXISTS combinations (id TEXT PRIMARY KEY);
+                CREATE TABLE IF NOT EXISTS preferences (
+                    name TEXT PRIMARY KEY, value INTEGER NOT NULL
+                );
             """)
 
     @property
@@ -154,6 +181,34 @@ class Profile:
             return True
         except sqlite3.Error:
             self.error = "Не удалось сохранить выбранную тему."
+            return False
+
+    def audio_settings(self):
+        settings = dict(self.connection.execute("SELECT name, value FROM preferences"))
+        return bool(settings.get("sound", 1)), max(0, min(100, settings.get("volume", 35)))
+
+    def music_enabled(self):
+        settings = dict(self.connection.execute("SELECT name, value FROM preferences"))
+        return bool(settings.get("music", 1))
+
+    def save_music(self, enabled):
+        try:
+            with self.connection:
+                self.connection.execute("INSERT OR REPLACE INTO preferences VALUES (?, ?)",
+                                        ("music", int(enabled)))
+        except sqlite3.Error:
+            self.error = "Не удалось сохранить настройки музыки."
+
+    def save_audio(self, enabled, volume):
+        try:
+            with self.connection:
+                self.connection.executemany(
+                    "INSERT OR REPLACE INTO preferences VALUES (?, ?)",
+                    (("sound", int(enabled)), ("volume", max(0, min(100, int(volume))))),
+                )
+            return True
+        except sqlite3.Error:
+            self.error = "Не удалось сохранить настройки звука."
             return False
 
     def close(self):
